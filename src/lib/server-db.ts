@@ -1,5 +1,6 @@
 import "server-only";
 import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { io } from "next/cache";
 import { type Db, openDatabase } from "./db.ts";
@@ -13,9 +14,13 @@ const globalForDb = globalThis as unknown as {
 /** The app's single database connection, reused across hot reloads. */
 export function getDb(): Db {
   if (!globalForDb.ecoRideDb) {
+    // Serverless hosts (Vercel) only allow writes under /tmp, which is wiped
+    // between cold starts: fine for the demo, not for real data.
     const path = process.env.DATABASE_PATH
       ? resolve(/*turbopackIgnore: true*/ process.env.DATABASE_PATH)
-      : join(process.cwd(), "data", "eco-ride.db");
+      : process.env.VERCEL
+        ? join(tmpdir(), "eco-ride.db")
+        : join(process.cwd(), "data", "eco-ride.db");
     mkdirSync(dirname(path), { recursive: true });
     globalForDb.ecoRideDb = openDatabase(path);
     if (demoEnabled()) {
