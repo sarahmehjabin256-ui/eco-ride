@@ -279,3 +279,51 @@ export function cancelTrip(db: Db, tripId: number, driverId: number): void {
     ).run(tripId);
   });
 }
+
+/** Average car emissions avoided per passenger-kilometre shared (kg CO2). */
+export const CO2_KG_PER_SHARED_KM = 0.12;
+
+export type Impact = {
+  rides: number;
+  seatsShared: number;
+  sharedKm: number;
+  co2Kg: number;
+};
+
+/** Seats taken on rides that weren't cancelled, overall or for one user (as driver or rider). */
+export function impactStats(db: Db, userId?: number): Impact {
+  const rows = db
+    .prepare(
+      `SELECT t.id, t.origin_lat, t.origin_lng, t.dest_lat, t.dest_lng, b.seats
+       FROM bookings b JOIN trips t ON t.id = b.trip_id
+       WHERE b.status = 'confirmed' AND t.status = 'active'
+         AND (? IS NULL OR t.driver_id = ? OR b.rider_id = ?)`,
+    )
+    .all(userId ?? null, userId ?? null, userId ?? null) as {
+    id: number;
+    origin_lat: number;
+    origin_lng: number;
+    dest_lat: number;
+    dest_lng: number;
+    seats: number;
+  }[];
+  const rides = new Set<number>();
+  let seatsShared = 0;
+  let sharedKm = 0;
+  for (const r of rows) {
+    rides.add(r.id);
+    seatsShared += r.seats;
+    sharedKm +=
+      r.seats *
+      distanceKm(
+        { lat: r.origin_lat, lng: r.origin_lng },
+        { lat: r.dest_lat, lng: r.dest_lng },
+      );
+  }
+  return {
+    rides: rides.size,
+    seatsShared,
+    sharedKm,
+    co2Kg: sharedKm * CO2_KG_PER_SHARED_KM,
+  };
+}
