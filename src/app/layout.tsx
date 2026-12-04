@@ -1,15 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Link from "next/link";
 import { Suspense } from "react";
+import { Logo } from "@/components/logo.tsx";
+import { NavLinks } from "@/components/nav-links.tsx";
+import { ToastProvider } from "@/components/toaster.tsx";
 import { UserNav } from "@/components/user-nav.tsx";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
+const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
@@ -17,12 +16,14 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "Eco-Ride — share rides, split costs",
+    default: "Eco-Ride: share rides, split costs",
     template: "%s · Eco-Ride",
   },
   description:
     "Carpool with people going your way. Offer seats, find rides, and cut emissions.",
 };
+
+export const viewport: Viewport = { themeColor: "#047857" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
@@ -30,52 +31,61 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="flex min-h-full flex-col bg-stone-50 text-stone-900">
-        <header className="sticky top-0 z-20 border-b border-stone-200 bg-white/90 backdrop-blur">
-          <nav className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 text-sm">
-            <Link
-              href="/"
-              className="flex items-center gap-2 text-base font-semibold tracking-tight"
-            >
-              <span
-                className="grid size-7 place-items-center rounded-lg bg-emerald-700 text-white"
-                aria-hidden
-              >
-                ♻
-              </span>
-              Eco-Ride
-            </Link>
-            <div className="flex items-center gap-1">
+      <body className="flex min-h-full flex-col bg-stone-50 text-stone-900 selection:bg-emerald-200">
+        <ToastProvider>
+          <a
+            href="#main"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:shadow"
+          >
+            Skip to content
+          </a>
+          <header className="sticky top-0 z-[500] border-b border-stone-200/80 bg-white/85 backdrop-blur-md">
+            <nav className="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 text-sm sm:gap-4">
               <Link
-                href="/trips"
-                className="rounded-lg px-3 py-1.5 text-stone-700 hover:bg-stone-100"
+                href="/"
+                className="mr-1 flex items-center gap-2 text-base font-semibold tracking-tight"
               >
-                Find a ride
+                <Logo />
+                <span className="hidden xs:inline sm:inline">Eco-Ride</span>
               </Link>
-              <Link
-                href="/trips/new"
-                className="hidden rounded-lg sm:inline px-3 py-1.5 text-stone-700 hover:bg-stone-100"
-              >
-                Offer a ride
-              </Link>
-            </div>
-            <div className="ml-auto">
-              <Suspense
-                fallback={
-                  <div className="h-8 w-40 animate-pulse rounded-lg bg-stone-100" />
-                }
-              >
-                <UserNav />
+              <Suspense fallback={<div className="h-8 w-24" />}>
+                <NavLinks />
               </Suspense>
+              <div className="ml-auto">
+                <Suspense
+                  fallback={
+                    <div className="h-9 w-24 animate-pulse rounded-full bg-stone-100" />
+                  }
+                >
+                  <UserNav />
+                </Suspense>
+              </div>
+            </nav>
+          </header>
+          <main
+            id="main"
+            className="mx-auto w-full max-w-6xl flex-1 animate-fade-up px-4 py-8 sm:py-10"
+          >
+            {children}
+          </main>
+          <footer className="border-t border-stone-200 bg-white">
+            <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-stone-500 sm:flex-row">
+              <span className="flex items-center gap-2">
+                <Logo className="size-5" /> Eco-Ride: fewer cars, cleaner air.
+              </span>
+              <span>
+                Maps ©{" "}
+                <a
+                  href="https://www.openstreetmap.org/copyright"
+                  className="underline-offset-2 hover:underline"
+                >
+                  OpenStreetMap
+                </a>{" "}
+                contributors
+              </span>
             </div>
-          </nav>
-        </header>
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
-          {children}
-        </main>
-        <footer className="border-t border-stone-200 py-6 text-center text-xs text-stone-500">
-          Eco-Ride · Maps © OpenStreetMap contributors
-        </footer>
+          </footer>
+        </ToastProvider>
       </body>
     </html>
   );
