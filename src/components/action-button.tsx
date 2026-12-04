@@ -1,45 +1,64 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useRef, useState } from "react";
 import type { ActionResult } from "@/app/actions/trips.ts";
+import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { useActionToast } from "./toaster.tsx";
+import { Spinner } from "./ui.tsx";
 
 type Props = {
   action: (prev: ActionResult, form: FormData) => Promise<ActionResult>;
   fields: Record<string, string | number>;
   label: string;
   pendingLabel: string;
-  confirmText?: string;
+  /** Ask first, in a dialog with this title and text. */
+  confirm?: { title: string; description: string; confirmLabel: string };
   className?: string;
+  icon?: React.ReactNode;
 };
 
-/** A one-click form for a server action, showing its error if it refuses. */
+/** A one-click form for a server action. Asks first if `confirm` is set, and reports the outcome in a toast. */
 export function ActionButton({
   action,
   fields,
   label,
   pendingLabel,
-  confirmText,
+  confirm,
   className,
+  icon,
 }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
+  const [asking, setAsking] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  useActionToast(state);
+
   return (
-    <form
-      action={formAction}
-      onSubmit={(e) => {
-        if (confirmText && !window.confirm(confirmText)) e.preventDefault();
-      }}
-      className="inline-flex flex-col items-start gap-1"
-    >
+    <form ref={formRef} action={formAction} className="inline-flex">
       {Object.entries(fields).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
-      <button type="submit" disabled={pending} className={className}>
+      <button
+        type={confirm ? "button" : "submit"}
+        disabled={pending}
+        className={className}
+        onClick={confirm ? () => setAsking(true) : undefined}
+      >
+        {pending ? <Spinner /> : icon}
         {pending ? pendingLabel : label}
       </button>
-      {state.error && (
-        <span role="alert" className="text-sm text-red-700">
-          {state.error}
-        </span>
+      {confirm && (
+        <ConfirmDialog
+          open={asking}
+          title={confirm.title}
+          description={confirm.description}
+          confirmLabel={confirm.confirmLabel}
+          destructive
+          onCancel={() => setAsking(false)}
+          onConfirm={() => {
+            setAsking(false);
+            formRef.current?.requestSubmit();
+          }}
+        />
       )}
     </form>
   );
