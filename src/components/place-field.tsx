@@ -1,8 +1,15 @@
 "use client";
 
-import { useState } from "react";
-import { type GeocodeResult, geocode } from "@/lib/geocode.ts";
-import { inputClass, secondaryButtonClass } from "./ui.tsx";
+import { Crosshair, MapPin, Search, X } from "lucide-react";
+import { useId, useState } from "react";
+import {
+  currentPosition,
+  type GeocodeResult,
+  geocode,
+  LocationError,
+  reverseGeocode,
+} from "@/lib/geocode.ts";
+import { inputClass, Spinner, secondaryButtonClass } from "./ui.tsx";
 
 export type Place = { label: string; lat: number; lng: number };
 
@@ -15,11 +22,18 @@ type Props = {
   error?: string;
   dotColor: string;
   optional?: boolean;
+  /** Offer a "use my location" button. */
+  locate?: boolean;
 };
 
+const message = (e: unknown) =>
+  e instanceof LocationError
+    ? e.message
+    : "Something went wrong. Try again or click the map.";
+
 /**
- * A place chosen by searching OpenStreetMap or by clicking the map.
- * Submits as <name>Label, <name>Lat and <name>Lng.
+ * A place chosen by searching OpenStreetMap, by the device's location, or by
+ * clicking the map. Submits as <name>Label, <name>Lat and <name>Lng.
  */
 export function PlaceField({
   name,
@@ -30,105 +44,169 @@ export function PlaceField({
   error,
   dotColor,
   optional,
+  locate,
 }: Props) {
+  const inputId = useId();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<GeocodeResult[] | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
-  const [searching, setSearching] = useState(false);
+  const [status, setStatus] = useState<{
+    tone: "info" | "error";
+    text: string;
+  } | null>(null);
+  const [busy, setBusy] = useState<"search" | "locate" | null>(null);
 
   async function search() {
-    if (query.trim().length < 3) {
-      setStatus("Type at least 3 characters.");
+    const q = query.trim();
+    if (q.length < 3) {
+      setStatus({
+        tone: "error",
+        text: "Type at least 3 characters to search.",
+      });
       return;
     }
-    setSearching(true);
+    setBusy("search");
     setStatus(null);
+    setResults(null);
     try {
-      const found = await geocode(query.trim());
+      const found = await geocode(q);
       setResults(found);
-      if (found.length === 0)
-        setStatus("No places found. Try another name or click the map.");
+      if (found.length === 0) {
+        setStatus({
+          tone: "info",
+          text: `No places match "${q}". Try a nearby landmark, or click the map.`,
+        });
+      }
     } catch (e) {
-      setStatus(e instanceof Error ? e.message : "Search failed.");
+      setStatus({ tone: "error", text: message(e) });
     } finally {
-      setSearching(false);
+      setBusy(null);
     }
   }
 
+  async function useMyLocation() {
+    setBusy("locate");
+    setStatus(null);
+    try {
+      const { lat, lng } = await currentPosition();
+      onChange({ label: await reverseGeocode(lat, lng), lat, lng });
+    } catch (e) {
+      setStatus({ tone: "error", text: message(e) });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const shownError =
+    error ?? (status?.tone === "error" ? status.text : undefined);
+
   return (
     <div className="flex flex-col gap-1.5 text-sm">
-      <span className="flex items-center gap-2 font-medium text-stone-700">
+      <label
+        htmlFor={inputId}
+        className="flex items-center gap-2 font-medium text-stone-700"
+      >
         <span
-          className="size-2.5 rounded-full"
-          style={{ background: dotColor }}
+          className="size-2.5 rounded-full ring-4 ring-current/15"
+          style={{ background: dotColor, color: dotColor }}
         />
         {label}
         {optional && (
-          <span className="font-normal text-stone-400">(optional)</span>
+          <span className="font-normal text-stone-400">optional</span>
         )}
-      </span>
+      </label>
       {value ? (
-        <div className="flex items-start justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2">
-          <span className="line-clamp-2 text-stone-800">{value.label}</span>
+        <div className="flex animate-fade-in items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2.5">
+          <MapPin className="mt-0.5 size-4 shrink-0 text-emerald-700" />
+          <span className="line-clamp-2 flex-1 text-stone-800">
+            {value.label}
+          </span>
           <button
             type="button"
-            className="shrink-0 text-emerald-800 underline-offset-2 hover:underline"
+            aria-label={`Clear ${label.toLowerCase()}`}
+            className="-m-1 rounded-md p-1 text-stone-500 transition hover:bg-white hover:text-stone-900"
             onClick={() => {
               onChange(null);
               setResults(null);
+              setStatus(null);
             }}
           >
-            Change
+            <X className="size-4" />
           </button>
         </div>
       ) : (
         <div className="flex gap-2">
-          <input
-            className={inputClass}
-            placeholder={placeholder}
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                search();
-              }
-            }}
-            aria-invalid={Boolean(error)}
-          />
+          <div className="relative flex-1">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-stone-400" />
+            <input
+              id={inputId}
+              className={`${inputClass} pl-9`}
+              placeholder={placeholder}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                if (status?.tone === "error") setStatus(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  search();
+                }
+              }}
+              aria-invalid={Boolean(shownError)}
+            />
+          </div>
           <button
             type="button"
             className={secondaryButtonClass}
             onClick={search}
-            disabled={searching}
+            disabled={busy !== null}
           >
-            {searching ? "…" : "Search"}
+            {busy === "search" ? <Spinner /> : "Search"}
           </button>
+          {locate && (
+            <button
+              type="button"
+              className={`${secondaryButtonClass} px-3`}
+              onClick={useMyLocation}
+              disabled={busy !== null}
+              title="Use my location"
+              aria-label="Use my location"
+            >
+              {busy === "locate" ? (
+                <Spinner />
+              ) : (
+                <Crosshair className="size-4" />
+              )}
+            </button>
+          )}
         </div>
       )}
       {!value && results && results.length > 0 && (
-        <ul className="max-h-56 overflow-auto rounded-lg border border-stone-200 bg-white shadow-sm">
+        <ul className="max-h-60 animate-fade-in overflow-auto rounded-xl border border-stone-200 bg-white p-1 shadow-lg shadow-stone-900/5">
           {results.map((r) => (
             <li key={`${r.lat},${r.lng}`}>
               <button
                 type="button"
-                className="w-full px-3 py-2 text-left hover:bg-emerald-50"
+                className="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left transition hover:bg-emerald-50"
                 onClick={() => {
                   onChange(r);
                   setResults(null);
                   setQuery("");
                 }}
               >
-                {r.label}
+                <MapPin className="mt-0.5 size-4 shrink-0 text-stone-400" />
+                <span className="line-clamp-2">{r.label}</span>
               </button>
             </li>
           ))}
         </ul>
       )}
-      {status && <span className="text-stone-500">{status}</span>}
-      {error && (
-        <span role="alert" className="text-red-700">
-          {error}
+      {status?.tone === "info" && (
+        <span className="text-stone-500">{status.text}</span>
+      )}
+      {shownError && (
+        <span role="alert" className="animate-fade-in text-red-700">
+          {shownError}
         </span>
       )}
       <input type="hidden" name={`${name}Label`} value={value?.label ?? ""} />
