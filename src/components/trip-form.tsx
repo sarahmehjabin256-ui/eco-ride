@@ -1,12 +1,14 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { Leaf, Route, Send } from "lucide-react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { createTripAction, type TripFormState } from "@/app/actions/trips.ts";
 import { distanceKm } from "@/lib/geo.ts";
 import { reverseGeocode } from "@/lib/geocode.ts";
 import { LeafletMap, type MapMarker } from "./leaflet-map.tsx";
 import { type Place, PlaceField } from "./place-field.tsx";
-import { buttonClass, Field, inputClass } from "./ui.tsx";
+import { useToast } from "./toaster.tsx";
+import { buttonClass, ErrorNote, Field, inputClass, Spinner } from "./ui.tsx";
 
 type Target = "origin" | "dest";
 
@@ -26,6 +28,27 @@ export function TripForm() {
   const [departure, setDeparture] = useState("");
   const [locating, setLocating] = useState(false);
   const errors = state.errors ?? {};
+  const toast = useToast();
+  const formRef = useRef<HTMLFormElement>(null);
+
+  // On a rejected submit, say so and move to the first field that needs attention.
+  useEffect(() => {
+    if (!state.at || !state.errors) return;
+    const count = Object.keys(state.errors).filter((k) => k !== "form").length;
+    if (count > 0) {
+      toast({
+        type: "error",
+        title:
+          count === 1
+            ? "One thing needs fixing"
+            : `${count} things need fixing`,
+        description: "Check the highlighted fields.",
+      });
+      formRef.current
+        ?.querySelector<HTMLElement>("[role=alert]")
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }, [state, toast]);
 
   // datetime-local has no time zone; send an exact instant from the browser's zone.
   const departureIso = departure ? new Date(departure).toISOString() : "";
@@ -61,7 +84,11 @@ export function TripForm() {
     });
 
   return (
-    <form action={formAction} className="grid gap-6 lg:grid-cols-[1fr_1.1fr]">
+    <form
+      ref={formRef}
+      action={formAction}
+      className="grid gap-6 lg:grid-cols-[1fr_1.1fr]"
+    >
       <div className="flex flex-col gap-5">
         <PlaceField
           name="origin"
@@ -74,6 +101,7 @@ export function TripForm() {
           }}
           error={errors.origin}
           dotColor="#059669"
+          locate
         />
         <PlaceField
           name="dest"
@@ -142,12 +170,18 @@ export function TripForm() {
           />
         </Field>
 
+        {errors.form && <ErrorNote>{errors.form}</ErrorNote>}
         <button
           type="submit"
           className={buttonClass}
           disabled={pending || locating}
         >
-          {pending ? "Publishing…" : "Publish ride"}
+          {pending || locating ? <Spinner /> : <Send className="size-4" />}
+          {pending
+            ? "Publishing…"
+            : locating
+              ? "Finding address…"
+              : "Publish ride"}
         </button>
       </div>
 
@@ -185,9 +219,16 @@ export function TripForm() {
           className="h-[420px] cursor-crosshair"
         />
         {origin && dest && (
-          <p className="text-sm text-stone-600">
-            Straight-line distance: {distanceKm(origin, dest).toFixed(1)} km
-          </p>
+          <div className="flex flex-wrap gap-2 text-sm">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-stone-100 px-3 py-1 text-stone-700">
+              <Route className="size-4" /> {distanceKm(origin, dest).toFixed(1)}{" "}
+              km straight-line
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-emerald-800">
+              <Leaf className="size-4" /> each rider saves about{" "}
+              {(distanceKm(origin, dest) * 0.12).toFixed(1)} kg CO₂
+            </span>
+          </div>
         )}
       </div>
     </form>
