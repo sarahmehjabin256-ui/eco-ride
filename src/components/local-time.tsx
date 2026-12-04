@@ -8,10 +8,9 @@ export function LocalTime({
   iso: string;
   withWeekday?: boolean;
 }) {
-  const date = new Date(iso);
   return (
     <time dateTime={iso} suppressHydrationWarning>
-      {date.toLocaleString(undefined, {
+      {new Date(iso).toLocaleString(undefined, {
         weekday: withWeekday ? "short" : undefined,
         day: "numeric",
         month: "short",
@@ -20,4 +19,19 @@ export function LocalTime({
       })}
     </time>
   );
+}
+
+const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+
+/** "in 3 hours", "tomorrow", "2 days ago". */
+export function RelativeTime({ iso }: { iso: string }) {
+  const diffMin = (new Date(iso).getTime() - Date.now()) / 60_000;
+  const abs = Math.abs(diffMin);
+  const text =
+    abs < 60
+      ? rtf.format(Math.round(diffMin), "minute")
+      : abs < 24 * 60
+        ? rtf.format(Math.round(diffMin / 60), "hour")
+        : rtf.format(Math.round(diffMin / (24 * 60)), "day");
+  return <span suppressHydrationWarning>{text}</span>;
 }
