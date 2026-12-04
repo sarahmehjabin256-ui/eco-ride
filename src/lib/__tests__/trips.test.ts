@@ -6,6 +6,7 @@ import {
   cancelTrip,
   createTrip,
   getTrip,
+  impactStats,
   listPassengers,
   listRiderBookings,
   searchTrips,
@@ -150,5 +151,24 @@ describe("bookings", () => {
     assert.equal(listRiderBookings(db, rider)[0].status, "cancelled");
     assert.throws(() => bookSeats(db, tripId, rider, 1, NOW), /cancelled/);
     assert.equal(searchTrips(db, {}, NOW).length, 0);
+  });
+});
+
+describe("impactStats", () => {
+  it("counts seats and kilometres shared on live bookings", () => {
+    const { db, driver, rider, tripId } = setup();
+    assert.equal(impactStats(db).seatsShared, 0);
+    bookSeats(db, tripId, rider, 2, NOW);
+    const all = impactStats(db);
+    const km = getTrip(db, tripId)?.distanceKm ?? 0;
+    assert.equal(all.rides, 1);
+    assert.equal(all.seatsShared, 2);
+    assert.ok(Math.abs(all.sharedKm - 2 * km) < 1e-9);
+    assert.ok(all.co2Kg > 0);
+    assert.equal(impactStats(db, driver).seatsShared, 2);
+    assert.equal(impactStats(db, rider).seatsShared, 2);
+    assert.equal(impactStats(db, addUser(db)).seatsShared, 0);
+    cancelTrip(db, tripId, driver);
+    assert.equal(impactStats(db).seatsShared, 0);
   });
 });
