@@ -1,13 +1,22 @@
 "use client";
 
+import { ArrowRight, Sparkles } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useRef } from "react";
+import { useActionState, useRef, useState } from "react";
 import {
   type AuthState,
   loginAction,
   signupAction,
 } from "@/app/actions/auth.ts";
-import { buttonClass, Field, inputClass, secondaryButtonClass } from "./ui.tsx";
+import { PasswordInput, PasswordStrength } from "./password-input.tsx";
+import {
+  buttonClass,
+  ErrorNote,
+  Field,
+  inputClass,
+  Spinner,
+  secondaryButtonClass,
+} from "./ui.tsx";
 
 export function LoginForm({
   next,
@@ -22,6 +31,7 @@ export function LoginForm({
     {},
   );
   const formRef = useRef<HTMLFormElement>(null);
+  const [usingDemo, setUsingDemo] = useState(false);
 
   // Fills the demo ID into the fields, so it's visible, then signs in.
   function signInWithDemo() {
@@ -31,45 +41,52 @@ export function LoginForm({
       form.elements.namedItem(name) as HTMLInputElement;
     field("email").value = demo.email;
     field("password").value = demo.password;
+    setUsingDemo(true);
     form.requestSubmit();
   }
 
   return (
-    <form ref={formRef} action={action} className="flex flex-col gap-4">
+    <form
+      ref={formRef}
+      action={action}
+      onSubmit={(e) => {
+        // A click on "Sign in" has a submitter; the demo button submits without one.
+        if ((e.nativeEvent as SubmitEvent).submitter) setUsingDemo(false);
+      }}
+      className="flex flex-col gap-4"
+    >
       <input type="hidden" name="next" value={next} />
-      <Field label="Email">
+      <Field label="Email" htmlFor="login-email">
         <input
+          id="login-email"
           name="email"
           type="email"
           autoComplete="email"
           required
           defaultValue={state.email}
           className={inputClass}
+          placeholder="you@example.com"
+          aria-invalid={Boolean(state.errors?.form)}
         />
       </Field>
-      <Field label="Password">
-        <input
+      <Field label="Password" htmlFor="login-password">
+        <PasswordInput
+          id="login-password"
           name="password"
-          type="password"
           autoComplete="current-password"
           required
-          className={inputClass}
+          placeholder="Your password"
+          aria-invalid={Boolean(state.errors?.form)}
         />
       </Field>
-      {state.errors?.form && (
-        <p
-          role="alert"
-          className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-800"
-        >
-          {state.errors.form}
-        </p>
-      )}
+      {state.errors?.form && <ErrorNote>{state.errors.form}</ErrorNote>}
       <button type="submit" className={buttonClass} disabled={pending}>
-        {pending ? "Signing in…" : "Sign in"}
+        {pending && !usingDemo ? <Spinner /> : null}
+        {pending && !usingDemo ? "Signing in…" : "Sign in"}
       </button>
       {demo && (
         <>
-          <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-stone-400">
+          <div className="flex items-center gap-3 text-xs tracking-wide text-stone-400 uppercase">
             <span className="h-px flex-1 bg-stone-200" />
             or
             <span className="h-px flex-1 bg-stone-200" />
@@ -80,7 +97,12 @@ export function LoginForm({
             disabled={pending}
             className={secondaryButtonClass}
           >
-            Sign in with demo ID
+            {pending && usingDemo ? (
+              <Spinner />
+            ) : (
+              <Sparkles className="size-4 text-emerald-600" />
+            )}
+            {pending && usingDemo ? "Signing in…" : "Sign in with demo ID"}
           </button>
           <p className="-mt-2 text-center text-xs text-stone-500">
             {demo.email} · {demo.password}
@@ -105,57 +127,82 @@ export function SignupForm({ next }: { next: string }) {
     signupAction,
     {},
   );
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const errors = state.errors ?? {};
+  const mismatch = confirm.length > 0 && confirm !== password;
+
   return (
     <form action={action} className="flex flex-col gap-4">
       <input type="hidden" name="next" value={next} />
-      <Field label="Full name" error={errors.name}>
+      <Field label="Full name" error={errors.name} htmlFor="signup-name">
         <input
+          id="signup-name"
           name="name"
           autoComplete="name"
           required
           minLength={2}
           maxLength={60}
           defaultValue={state.name}
+          placeholder="Asha Verma"
           className={inputClass}
+          aria-invalid={Boolean(errors.name)}
         />
       </Field>
-      <Field label="Email" error={errors.email}>
+      <Field label="Email" error={errors.email} htmlFor="signup-email">
         <input
+          id="signup-email"
           name="email"
           type="email"
           autoComplete="email"
           required
           defaultValue={state.email}
+          placeholder="you@example.com"
           className={inputClass}
+          aria-invalid={Boolean(errors.email)}
         />
       </Field>
       <Field
         label="Password"
         error={errors.password}
-        hint="At least 8 characters, with a letter and a number."
+        hint={<PasswordStrength password={password} />}
+        htmlFor="signup-password"
       >
-        <input
+        <PasswordInput
+          id="signup-password"
           name="password"
-          type="password"
           autoComplete="new-password"
           required
           minLength={8}
           maxLength={128}
-          className={inputClass}
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          aria-invalid={Boolean(errors.password)}
         />
       </Field>
-      <Field label="Confirm password" error={errors.confirm}>
-        <input
+      <Field
+        label="Confirm password"
+        error={
+          errors.confirm ??
+          (mismatch ? "Passwords don't match yet." : undefined)
+        }
+        htmlFor="signup-confirm"
+      >
+        <PasswordInput
+          id="signup-confirm"
           name="confirm"
-          type="password"
           autoComplete="new-password"
           required
-          className={inputClass}
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          aria-invalid={Boolean(errors.confirm) || mismatch}
         />
       </Field>
+      {errors.form && <ErrorNote>{errors.form}</ErrorNote>}
       <button type="submit" className={buttonClass} disabled={pending}>
-        {pending ? "Creating account…" : "Create account"}
+        {pending ? <Spinner /> : null}
+        {pending ? "Creating your account…" : "Create account"}
+        {!pending && <ArrowRight className="size-4" />}
       </button>
       <p className="text-center text-sm text-stone-600">
         Already have an account?{" "}
