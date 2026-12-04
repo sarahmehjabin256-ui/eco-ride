@@ -2,7 +2,8 @@
 
 import "leaflet/dist/leaflet.css";
 import type * as Leaflet from "leaflet";
-import { useEffect, useRef } from "react";
+import { MapPinOff } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
 export type MapMarker = {
   lat: number;
@@ -96,6 +97,8 @@ export function LeafletMap({
   fallbackCenter = [28.6139, 77.209],
 }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState(false);
   const mapRef = useRef<Leaflet.Map | null>(null);
   const layerRef = useRef<Leaflet.LayerGroup | null>(null);
   const leafletRef = useRef<typeof Leaflet | null>(null);
@@ -106,23 +109,42 @@ export function LeafletMap({
 
   useEffect(() => {
     let cancelled = false;
-    import("leaflet").then((mod) => {
-      const L = (mod as unknown as { default?: typeof Leaflet }).default ?? mod;
-      if (cancelled || !containerRef.current) return;
-      leafletRef.current = L;
-      const map = L.map(containerRef.current, { scrollWheelZoom: false });
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-      }).addTo(map);
-      map.on("click", (e: Leaflet.LeafletMouseEvent) =>
-        clickRef.current?.(e.latlng.lat, e.latlng.lng),
-      );
-      mapRef.current = map;
-      layerRef.current = L.layerGroup().addTo(map);
-      drawLayers(L, map, layerRef.current, dataRef.current);
-    });
+    let tileErrors = 0;
+    import("leaflet")
+      .then((mod) => {
+        const L =
+          (mod as unknown as { default?: typeof Leaflet }).default ?? mod;
+        if (cancelled || !containerRef.current) return;
+        leafletRef.current = L;
+        const map = L.map(containerRef.current, { scrollWheelZoom: false });
+        L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+          maxZoom: 19,
+          attribution:
+            '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        })
+          .on("tileerror", () => {
+            tileErrors += 1;
+            if (tileErrors === 4) {
+              setProblem(
+                "Map tiles aren't loading. Check your connection; the rest of the page still works.",
+              );
+            }
+          })
+          .on("load", () => setProblem(null))
+          .addTo(map);
+        map.on("click", (e: Leaflet.LeafletMouseEvent) =>
+          clickRef.current?.(e.latlng.lat, e.latlng.lng),
+        );
+        mapRef.current = map;
+        layerRef.current = L.layerGroup().addTo(map);
+        drawLayers(L, map, layerRef.current, dataRef.current);
+        setLoaded(true);
+      })
+      .catch((error) => {
+        console.error("[eco-ride] map failed to load", error);
+        if (!cancelled)
+          setProblem("The map couldn't load. Refresh the page to try again.");
+      });
     return () => {
       cancelled = true;
       mapRef.current?.remove();
@@ -142,8 +164,23 @@ export function LeafletMap({
 
   return (
     <div
-      ref={containerRef}
-      className={`relative z-0 w-full overflow-hidden rounded-xl border border-stone-200 bg-stone-100 ${className}`}
-    />
+      className={`relative z-0 w-full overflow-hidden rounded-2xl border border-stone-200 bg-stone-100 ${className}`}
+    >
+      <div ref={containerRef} className="absolute inset-0" />
+      {!loaded && !problem && (
+        <div className="absolute inset-0 grid animate-pulse place-items-center text-sm text-stone-500">
+          Loading map…
+        </div>
+      )}
+      {problem && (
+        <div
+          aria-live="polite"
+          className="absolute inset-x-3 bottom-3 z-[400] flex items-start gap-2 rounded-xl bg-white/95 p-3 text-sm text-stone-700 shadow"
+        >
+          <MapPinOff className="mt-0.5 size-4 shrink-0 text-amber-600" />
+          {problem}
+        </div>
+      )}
+    </div>
   );
 }
