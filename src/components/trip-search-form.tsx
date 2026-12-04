@@ -1,5 +1,6 @@
 "use client";
 
+import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type Place, PlaceField } from "./place-field.tsx";
 import { buttonClass, Field, inputClass } from "./ui.tsx";
@@ -34,6 +35,7 @@ export function TripSearchForm({
           value={from}
           onChange={setFrom}
           dotColor="#059669"
+          locate
           optional
         />
         <PlaceField
@@ -79,7 +81,7 @@ export function TripSearchForm({
         <div className="col-span-2 flex items-end sm:col-span-1">
           <TzField />
           <button type="submit" className={`${buttonClass} w-full`}>
-            Find rides
+            <Search className="size-4" /> Find rides
           </button>
         </div>
       </div>
