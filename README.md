@@ -9,7 +9,10 @@ Trip management and carpooling web app. Drivers publish rides with empty seats, 
 - **Maps**: Leaflet with OpenStreetMap tiles. Places are found through OpenStreetMap's Nominatim search, or by clicking the map (the address is filled in by reverse geocoding).
 - **Trips**: offer a ride with pickup, drop-off, departure time, seats, price and notes. Search by pickup or drop-off radius, day and number of seats.
 - **Bookings**: seat counts are checked inside a database transaction, so a ride can't be overbooked. Riders can cancel bookings. Drivers can cancel rides, which cancels every booking on them.
-- **Dashboard**: upcoming rides you drive, seats you've booked, and your history.
+- **Dashboard**: upcoming rides you drive, seats you've booked, your history, and how much CO₂ you've saved by sharing.
+- **Notifications and dialogs**: toast messages confirm sign-in, sign-out, bookings and cancellations. They still appear after a redirect, because the server action passes them along in a short-lived cookie. Anything that can't be undone asks first in an accessible modal dialog.
+- **Error handling**: every route has an error page with a "Try again" button and a reference code that matches the server log, plus a separate page for missing rides. Forms show inline errors. Failed map, location-search and geolocation requests get a plain message that suggests what to try next. After 5 wrong passwords, sign-in for that email pauses for 15 minutes.
+- **Logging**: `src/lib/logger.ts` writes structured events (sign-ins, rides, bookings, rejected actions) and errors with reference codes. In production each event is one JSON line; in development it's a readable line. Unhandled server errors are logged by `src/instrumentation.ts`. Emails are masked, and passwords and tokens are never logged. Set `LOG_LEVEL` to `debug`, `info`, `warn` or `error` to choose how much is logged.
 
 ## Demo accounts
 
@@ -57,6 +60,10 @@ src/lib/            data layer: db, password hashing, users and sessions, trips,
 src/lib/__tests__/  unit tests
 scripts/seed.ts     seeds the demo data
 ```
+
+## Deploying to Vercel
+
+The project builds on Vercel with npm and Node 24 (set in `package.json` under `engines`). Vercel only lets the app write to `/tmp`, so the SQLite database lives there. **`/tmp` is wiped when an instance restarts, and each instance has its own copy.** The demo data is created again automatically, which makes this fine for a portfolio demo. Accounts and rides people create won't last, though, and a sign-in can occasionally be lost. For real users, move the data layer to a hosted database such as Turso (libSQL, which is SQLite-compatible) or Postgres.
 
 ## Notes
 
