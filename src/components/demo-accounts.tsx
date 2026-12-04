@@ -1,15 +1,20 @@
+import { Sparkles } from "lucide-react";
 import { demoLoginAction } from "@/app/actions/auth.ts";
 import { DEMO_PASSWORD, DEMO_USERS, demoEnabled } from "@/lib/demo.ts";
+import { DemoSubmit } from "./demo-submit.tsx";
+import { Avatar } from "./ui.tsx";
 
 /** Demo accounts for people trying the project: one click signs in. */
 export function DemoAccounts({ next }: { next: string }) {
   if (!demoEnabled()) return null;
   return (
-    <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5">
-      <h2 className="font-semibold text-emerald-950">Try a demo account</h2>
+    <section className="rounded-2xl border border-emerald-200 bg-gradient-to-b from-emerald-50 to-white p-5">
+      <h2 className="flex items-center gap-2 font-semibold text-emerald-950">
+        <Sparkles className="size-4 text-emerald-600" /> Try a demo account
+      </h2>
       <p className="mt-1 text-sm text-emerald-900/80">
-        Pick one to sign in instantly, or type an email below with password{" "}
-        <code className="rounded bg-white px-1.5 py-0.5 font-mono text-emerald-900">
+        One click signs you in. Or type any of these emails with password{" "}
+        <code className="rounded-md bg-white px-1.5 py-0.5 font-mono text-emerald-900 ring-1 ring-emerald-200">
           {DEMO_PASSWORD}
         </code>
       </p>
@@ -19,22 +24,17 @@ export function DemoAccounts({ next }: { next: string }) {
             <form action={demoLoginAction}>
               <input type="hidden" name="email" value={u.email} />
               <input type="hidden" name="next" value={next} />
-              <button
-                type="submit"
-                className="flex w-full items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-white px-4 py-2.5 text-left shadow-sm transition hover:border-emerald-400 hover:shadow"
-              >
-                <span className="min-w-0">
+              <DemoSubmit>
+                <Avatar name={u.name} />
+                <span className="min-w-0 flex-1">
                   <span className="block font-medium text-stone-900">
                     {u.name}
                   </span>
                   <span className="block truncate text-xs text-stone-500">
-                    {u.email} · {u.role}
+                    {u.role} · {u.email}
                   </span>
                 </span>
-                <span className="shrink-0 text-sm font-medium text-emerald-800">
-                  Sign in →
-                </span>
-              </button>
+              </DemoSubmit>
             </form>
           </li>
         ))}
